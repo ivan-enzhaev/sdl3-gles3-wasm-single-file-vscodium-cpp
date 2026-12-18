@@ -1,7 +1,7 @@
 #define SDL_MAIN_USE_CALLBACKS 1
-#include <GLES3/gl3.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <GLES3/gl3.h>
 
 #include <array>
 
@@ -26,7 +26,7 @@ GLuint compile_shader(GLenum type, const char *source)
     glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
     if (!ok)
     {
-        char log[512] {};
+        char log[512]{};
         glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
         SDL_Log("Shader compilation failed: %s", log);
         glDeleteShader(shader);
@@ -42,10 +42,8 @@ GLuint create_program(const char *vs_src, const char *fs_src)
     GLuint fs = compile_shader(GL_FRAGMENT_SHADER, fs_src);
     if (!vs || !fs)
     {
-        if (vs)
-            glDeleteShader(vs);
-        if (fs)
-            glDeleteShader(fs);
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
         return 0;
     }
 
@@ -61,7 +59,7 @@ GLuint create_program(const char *vs_src, const char *fs_src)
     glGetProgramiv(program, GL_LINK_STATUS, &ok);
     if (!ok)
     {
-        char log[512] {};
+        char log[512]{};
         glGetProgramInfoLog(program, sizeof(log), nullptr, log);
         SDL_Log("Program linking failed: %s", log);
         glDeleteProgram(program);
@@ -86,7 +84,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int /*argc*/, char * /*argv*/[])
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-    auto *state = new AppState {};
+    auto *state = new AppState{};
     *appstate = state;
 
     state->window = SDL_CreateWindow("SDL3 OpenGL ES 3.0 WebAssembly (C++)", 800, 600, SDL_WINDOW_OPENGL);
@@ -109,18 +107,22 @@ SDL_AppResult SDL_AppInit(void **appstate, int /*argc*/, char * /*argv*/[])
     const char *vertex_shader_src =
         "#version 300 es\n"
         "layout(location = 0) in vec3 aPos;\n"
+        "layout(location = 1) in vec3 aColor;\n"
+        "out vec3 vColor;\n"
         "void main()\n"
         "{\n"
         "    gl_Position = vec4(aPos, 1.0);\n"
+        "    vColor = aColor;\n"
         "}\n";
 
     const char *fragment_shader_src =
         "#version 300 es\n"
         "precision mediump float;\n"
+        "in vec3 vColor;\n"
         "out vec4 FragColor;\n"
         "void main()\n"
         "{\n"
-        "    FragColor = vec4(0.95, 0.45, 0.20, 1.0);\n"
+        "    FragColor = vec4(vColor, 1.0);\n"
         "}\n";
 
     state->program = create_program(vertex_shader_src, fragment_shader_src);
@@ -129,11 +131,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int /*argc*/, char * /*argv*/[])
         return SDL_APP_FAILURE;
     }
 
-    // Triangle vertex positions in normalized device coordinates (-1 to +1)
-    constexpr std::array<float, 9> vertices = {
-        0.0f, 0.5f, 0.0f,   // top
-        -0.5f, -0.5f, 0.0f, // bottom left
-        0.5f, -0.5f, 0.0f   // bottom right
+    // Triangle vertex positions (x, y, z) and RGB colors (r, g, b)
+    constexpr std::array<float, 18> vertices = {
+         0.0f,  0.5f, 0.0f,  1.0f, 0.0f, 0.0f, // top (red)
+        -0.5f, -0.5f, 0.0f,  0.0f, 1.0f, 0.0f, // bottom left (green)
+         0.5f, -0.5f, 0.0f,  0.0f, 0.0f, 1.0f  // bottom right (blue)
     };
 
     // Create and bind VAO and VBO
@@ -145,8 +147,16 @@ SDL_AppResult SDL_AppInit(void **appstate, int /*argc*/, char * /*argv*/[])
     glBindBuffer(GL_ARRAY_BUFFER, state->vbo);
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices.data(), GL_STATIC_DRAW);
 
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+    constexpr auto stride = static_cast<GLsizei>(6 * sizeof(float));
+
+    // Position attribute (location = 0)
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, nullptr);
     glEnableVertexAttribArray(0);
+
+    // Color attribute (location = 1)
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void *>(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
@@ -174,7 +184,7 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     glClearColor(0.118f, 0.133f, 0.165f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    // Draw the triangle using the VAO
+    // Draw the RGB triangle using the VAO
     glUseProgram(state->program);
     glBindVertexArray(state->vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
